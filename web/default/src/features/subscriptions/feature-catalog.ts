@@ -84,3 +84,19 @@ export function mergePluginItems(
   }
   return [...items.values()]
 }
+
+export const ACCESS_POLICIES_OPTION_KEY =
+  'subscription_feature_setting.access_policies'
+
+export function parsePolicies(raw: string): Record<string, string> {
+  if (!raw) return {}
+  try {
+    const parsed = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, string>
+    }
+  } catch {
+    /* fall through to empty policies */
+  }
+  return {}
+}

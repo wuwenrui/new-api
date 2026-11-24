@@ -36,8 +36,10 @@ import {
 import { useUpdateOption } from '@/features/system-settings/hooks/use-update-option'
 
 import {
+  ACCESS_POLICIES_OPTION_KEY,
   isPluginFeatureKey,
   mergePluginItems,
+  parsePolicies,
   PLUGIN_FEATURE_PREFIX,
   SUBSCRIPTION_FEATURE_ITEMS,
 } from '../../feature-catalog'
@@ -45,23 +47,8 @@ import { usePluginCatalog } from '../../hooks/use-plugin-catalog'
 import { PluginIdInput } from '../plugin-id-input'
 import { useSubscriptions } from '../subscriptions-provider'
 
-const ACCESS_POLICIES_OPTION_KEY =
-  'subscription_feature_setting.access_policies'
 const POLICY_FREE = 'free'
 const POLICY_SUBSCRIPTION = 'subscription'
-
-function parsePolicies(raw: string): Record<string, string> {
-  if (!raw) return {}
-  try {
-    const parsed = JSON.parse(raw)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, string>
-    }
-  } catch {
-    /* fall through to empty policies */
-  }
-  return {}
-}
 
 export function FeatureAccessPolicyDialog() {
   const { t } = useTranslation()

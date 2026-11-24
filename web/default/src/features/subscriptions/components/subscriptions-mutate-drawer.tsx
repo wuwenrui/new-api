@@ -62,6 +62,10 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
+import {
+  getOptionValue,
+  useSystemOptions,
+} from '@/features/system-settings/hooks/use-system-options'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
 
 import {
@@ -73,8 +77,10 @@ import {
 } from '../api'
 import { getDurationUnitOptions, getResetPeriodOptions } from '../constants'
 import {
+  ACCESS_POLICIES_OPTION_KEY,
   isPluginFeatureKey,
   mergePluginItems,
+  parsePolicies,
   PLUGIN_FEATURE_PREFIX,
   SUBSCRIPTION_FEATURE_ITEMS,
 } from '../feature-catalog'
@@ -110,6 +116,12 @@ export function SubscriptionsMutateDrawer({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [addedPluginIds, setAddedPluginIds] = useState<string[]>([])
   const { data: pluginCatalog } = usePluginCatalog()
+  const { data: systemOptions } = useSystemOptions()
+  const policies = parsePolicies(
+    getOptionValue(systemOptions?.data, {
+      [ACCESS_POLICIES_OPTION_KEY]: '',
+    })[ACCESS_POLICIES_OPTION_KEY]
+  )
   const [groupOptions, setGroupOptions] = useState<string[]>([])
   const [creatingPancakeProduct, setCreatingPancakeProduct] = useState(false)
   const [pancakeProducts, setPancakeProducts] = useState<
@@ -609,6 +621,9 @@ export function SubscriptionsMutateDrawer({
                     ...selected
                       .filter(isPluginFeatureKey)
                       .map((key) => key.slice(PLUGIN_FEATURE_PREFIX.length)),
+                    ...Object.keys(policies)
+                      .filter(isPluginFeatureKey)
+                      .map((key) => key.slice(PLUGIN_FEATURE_PREFIX.length)),
                     ...addedPluginIds,
                   ])
                   const toggleFeature = (key: string, checked: boolean) => {
@@ -659,6 +674,11 @@ export function SubscriptionsMutateDrawer({
                               <span>{plugin.name}</span>
                               <span className='text-muted-foreground text-xs'>
                                 {featureKey}
+                              </span>
+                              <span className='text-muted-foreground text-xs'>
+                                {policies[featureKey] === 'subscription'
+                                  ? t('Subscription required')
+                                  : t('Free plugin')}
                               </span>
                             </label>
                           )
