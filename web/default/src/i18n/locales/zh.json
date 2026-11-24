@@ -5824,6 +5824,11 @@
     "Download first-party list": "下载自有插件清单",
     "Download community list": "下载社区开放清单",
     "The release machine packs from approved.json and resolves community-approved.json into the same signed catalog.": "发布机用 approved.json 打包自有插件，把 community-approved.json 解析后写进同一份签名目录。",
-    "Plugin": "插件"
+    "Plugin": "插件",
+    "Plugins": "插件",
+    "Plugins are free unless set to subscription required. Subscription-required plugins must also be ticked in a plan.": "插件默认免费；设为“需订阅”后，还需在套餐里勾选该插件，订阅用户才能使用。",
+    "Add plugin by id, e.g. lawyer-wk": "按插件 ID 添加，例如 lawyer-wk",
+    "Plugin id must be lowercase letters, digits and hyphens, dot-separated, 2-64 characters": "插件 ID 只能含小写字母、数字和连字符，可用点分隔，长度 2 到 64 个字符",
+    "Free plugin": "免费"
   }
 }

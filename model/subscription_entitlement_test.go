@@ -132,3 +132,44 @@ func TestCompleteManualSubscriptionOrderActivatesFeature(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, has)
 }
+
+func TestSubscriptionPlanPluginFeatureKeysNormalizeAndMatch(t *testing.T) {
+	plan := &SubscriptionPlan{FeatureKeys: " plugin:a.b-c, PLUGIN:A.B-C ;roundtable,plugin:lawyer-wk "}
+	plan.NormalizeDefaults()
+
+	require.Equal(t, "plugin:a.b-c,roundtable,plugin:lawyer-wk", plan.FeatureKeys)
+	require.True(t, plan.HasFeature("plugin:a.b-c"))
+	require.True(t, plan.HasFeature("plugin:lawyer-wk"))
+	require.False(t, plan.HasFeature("plugin:a"))
+	require.False(t, plan.HasFeature("plugin:a.b-c,roundtable"))
+}
+
+func TestUserCanAccessPluginFeatureHonorsAccessPolicy(t *testing.T) {
+	truncateTables(t)
+	insertUserForPaymentGuardTest(t, 713, 0)
+
+	setting := operation_setting.GetSubscriptionFeatureSetting()
+	originalPolicies := setting.AccessPolicies
+	t.Cleanup(func() {
+		setting.AccessPolicies = originalPolicies
+	})
+
+	setting.AccessPolicies = map[string]string{}
+	can, err := UserCanAccessSubscriptionFeature(713, "plugin:lawyer-wk")
+	require.NoError(t, err)
+	require.True(t, can, "unconfigured plugin is open")
+
+	setting.AccessPolicies = map[string]string{
+		"plugin:lawyer-wk": operation_setting.SubscriptionFeaturePolicySubscription,
+		"plugin:free-one":  operation_setting.SubscriptionFeaturePolicyFree,
+	}
+	can, err = UserCanAccessSubscriptionFeature(713, "plugin:lawyer-wk")
+	require.NoError(t, err)
+	require.False(t, can, "restricted plugin without subscription")
+	can, err = UserCanAccessSubscriptionFeature(713, "plugin:free-one")
+	require.NoError(t, err)
+	require.True(t, can)
+	can, err = UserCanAccessSubscriptionFeature(713, SubscriptionFeatureRoundtable)
+	require.NoError(t, err)
+	require.False(t, can, "builtin default unchanged")
+}

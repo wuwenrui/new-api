@@ -35,11 +35,20 @@ import {
 } from '@/features/system-settings/hooks/use-system-options'
 import { useUpdateOption } from '@/features/system-settings/hooks/use-update-option'
 
-import { SUBSCRIPTION_FEATURE_ITEMS } from '../../feature-catalog'
+import {
+  isPluginFeatureKey,
+  mergePluginItems,
+  PLUGIN_FEATURE_PREFIX,
+  SUBSCRIPTION_FEATURE_ITEMS,
+} from '../../feature-catalog'
+import { usePluginCatalog } from '../../hooks/use-plugin-catalog'
+import { PluginIdInput } from '../plugin-id-input'
 import { useSubscriptions } from '../subscriptions-provider'
 
-const ACCESS_POLICIES_OPTION_KEY = 'subscription_feature_setting.access_policies'
+const ACCESS_POLICIES_OPTION_KEY =
+  'subscription_feature_setting.access_policies'
 const POLICY_FREE = 'free'
+const POLICY_SUBSCRIPTION = 'subscription'
 
 function parsePolicies(raw: string): Record<string, string> {
   if (!raw) return {}
@@ -60,6 +69,8 @@ export function FeatureAccessPolicyDialog() {
   const { data } = useSystemOptions()
   const updateOption = useUpdateOption()
   const [policies, setPolicies] = useState<Record<string, string>>({})
+  const [addedPluginIds, setAddedPluginIds] = useState<string[]>([])
+  const { data: pluginCatalog } = usePluginCatalog()
 
   const isOpen = open === 'feature-access-policy'
   const options = getOptionValue(data?.data, {
@@ -70,6 +81,7 @@ export function FeatureAccessPolicyDialog() {
   useEffect(() => {
     if (isOpen) {
       setPolicies(parsePolicies(savedRaw))
+      setAddedPluginIds([])
     }
   }, [isOpen, savedRaw])
 
@@ -85,6 +97,21 @@ export function FeatureAccessPolicyDialog() {
     })
   }
 
+  // Plugins default to free: only an explicit "subscription" restricts them.
+  const handlePluginToggle = (featureKey: string, isFree: boolean) => {
+    setPolicies((prev) => ({
+      ...prev,
+      [featureKey]: isFree ? POLICY_FREE : POLICY_SUBSCRIPTION,
+    }))
+  }
+
+  const pluginItems = mergePluginItems(pluginCatalog ?? [], [
+    ...Object.keys(policies)
+      .filter(isPluginFeatureKey)
+      .map((key) => key.slice(PLUGIN_FEATURE_PREFIX.length)),
+    ...addedPluginIds,
+  ])
+
   const handleSave = async () => {
     const result = await updateOption.mutateAsync({
       key: ACCESS_POLICIES_OPTION_KEY,
@@ -97,7 +124,7 @@ export function FeatureAccessPolicyDialog() {
 
   return (
     <Dialog open={isOpen} onOpenChange={(o) => !o && setOpen(null)}>
-      <DialogContent className='sm:max-w-md'>
+      <DialogContent className='max-h-[85vh] overflow-y-auto sm:max-w-md'>
         <DialogHeader>
           <DialogTitle>{t('Feature Access Policy')}</DialogTitle>
           <DialogDescription>
@@ -133,6 +160,55 @@ export function FeatureAccessPolicyDialog() {
               </div>
             </div>
           ))}
+          <div className='flex flex-col gap-4 border-t pt-4'>
+            <div className='flex flex-col'>
+              <span className='text-sm font-medium'>{t('Plugins')}</span>
+              <span className='text-muted-foreground text-xs'>
+                {t(
+                  'Plugins are free unless set to subscription required. Subscription-required plugins must also be ticked in a plan.'
+                )}
+              </span>
+            </div>
+            {pluginItems.map((plugin) => {
+              const featureKey = PLUGIN_FEATURE_PREFIX + plugin.id
+              const isRestricted = policies[featureKey] === POLICY_SUBSCRIPTION
+              return (
+                <div
+                  key={plugin.id}
+                  className='flex items-center justify-between gap-4'
+                >
+                  <div className='flex min-w-0 flex-col'>
+                    <span className='truncate text-sm font-medium'>
+                      {plugin.name}
+                    </span>
+                    <span className='text-muted-foreground truncate text-xs'>
+                      {featureKey}
+                    </span>
+                  </div>
+                  <div className='flex shrink-0 items-center gap-2'>
+                    <span className='text-muted-foreground text-xs'>
+                      {isRestricted
+                        ? t('Subscription required')
+                        : t('Free plugin')}
+                    </span>
+                    <Switch
+                      checked={!isRestricted}
+                      onCheckedChange={(checked) =>
+                        handlePluginToggle(featureKey, checked === true)
+                      }
+                    />
+                  </div>
+                </div>
+              )
+            })}
+            <PluginIdInput
+              onAdd={(id) =>
+                setAddedPluginIds((prev) =>
+                  prev.includes(id) ? prev : [...prev, id]
+                )
+              }
+            />
+          </div>
         </div>
         <DialogFooter>
           <Button variant='outline' onClick={() => setOpen(null)}>
