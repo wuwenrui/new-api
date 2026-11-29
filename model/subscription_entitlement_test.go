@@ -173,3 +173,14 @@ func TestUserCanAccessPluginFeatureHonorsAccessPolicy(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, can, "builtin default unchanged")
 }
+
+// operation_setting keeps its own copy of the built-in keys (it cannot import
+// model); a key missing there would make the admin policy form reject it.
+func TestAccessPolicyValidationAcceptsEveryBuiltinFeatureKey(t *testing.T) {
+	for _, featureKey := range SubscriptionFeatureKeys {
+		for _, policy := range []string{operation_setting.SubscriptionFeaturePolicyFree, operation_setting.SubscriptionFeaturePolicySubscription} {
+			raw := `{"` + featureKey + `":"` + policy + `"}`
+			require.NoError(t, operation_setting.ValidateSubscriptionFeatureAccessPolicies(raw), raw)
+		}
+	}
+}

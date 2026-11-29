@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
@@ -209,6 +210,25 @@ func TestGetEntitlementsSelfPluginPolicies(t *testing.T) {
 	require.False(t, features["plugin:restricted"])
 	require.True(t, features["plugin:unlisted.x-y"], "plan key outside the policy still appears")
 	require.NotContains(t, features, "plugin:free-one")
+}
+
+// An expired subscription no longer vouches for a restricted plugin; the
+// desktop client turns that false into "needs activation".
+func TestGetEntitlementsSelfExpiredSubscriptionRestrictsPlugin(t *testing.T) {
+	setupSubscriptionEntitlementControllerTestDB(t)
+	user := &model.User{Username: "expired_user", Email: "expired@example.com", Group: "default", Status: common.UserStatusEnabled}
+	require.NoError(t, model.DB.Create(user).Error)
+	setSubscriptionFeaturePoliciesForTest(t, map[string]string{
+		"plugin:lawyer-wk": operation_setting.SubscriptionFeaturePolicySubscription,
+	})
+	subscribeUserToFeatureKeysForTest(t, user, &model.SubscriptionPlan{
+		Title: "old", Currency: "USD", DurationUnit: model.SubscriptionDurationMonth, DurationValue: 1, Enabled: true,
+		FeatureKeys: "plugin:lawyer-wk",
+	}, common.GetTimestamp()-1)
+
+	features := fetchEntitlementFeatures(t, user.Id)
+	assert.False(t, features["plugin:lawyer-wk"])
+	assert.Contains(t, features, "plugin:lawyer-wk", "restricted plugin must be present so the client can deny it")
 }
 
 // The contract sample uses 1795000000, which is already in the past; only the
