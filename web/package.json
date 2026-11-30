@@ -2,7 +2,8 @@
   "name": "new-api-web-workspace",
   "private": true,
   "scripts": {
-    "typecheck": "bun run --cwd default typecheck"
+    "typecheck": "bun run --cwd default typecheck",
+    "test": "bun run --cwd default test"
   },
   "workspaces": [
     "default",

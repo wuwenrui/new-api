@@ -29,6 +29,9 @@ func GetEntitlementsSelf(c *gin.Context) {
 	for _, featureKey := range model.SubscriptionFeatureKeys {
 		features[featureKey] = operation_setting.IsSubscriptionFeatureFree(featureKey)
 	}
+	for _, featureKey := range operation_setting.RestrictedPluginFeatureKeys() {
+		features[featureKey] = false
+	}
 	for featureKey := range entitlements {
 		features[featureKey] = true
 	}

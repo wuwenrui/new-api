@@ -62,9 +62,11 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
+import {
+  getOptionValue,
+  useSystemOptions,
+} from '@/features/system-settings/hooks/use-system-options'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
-
-import { SUBSCRIPTION_FEATURE_ITEMS } from '../feature-catalog'
 
 import {
   createPlan,
@@ -75,6 +77,15 @@ import {
 } from '../api'
 import { getDurationUnitOptions, getResetPeriodOptions } from '../constants'
 import {
+  ACCESS_POLICIES_OPTION_KEY,
+  isPluginFeatureKey,
+  mergePluginItems,
+  parsePolicies,
+  PLUGIN_FEATURE_PREFIX,
+  SUBSCRIPTION_FEATURE_ITEMS,
+} from '../feature-catalog'
+import { usePluginCatalog } from '../hooks/use-plugin-catalog'
+import {
   getPlanFormSchema,
   PLAN_FORM_DEFAULTS,
   planToFormValues,
@@ -82,6 +93,7 @@ import {
   type PlanFormValues,
 } from '../lib'
 import type { PlanRecord } from '../types'
+import { PluginIdInput } from './plugin-id-input'
 import { useSubscriptions } from './subscriptions-provider'
 
 interface Props {
@@ -102,6 +114,14 @@ export function SubscriptionsMutateDrawer({
   const tokensOnly = currencyMeta.kind === 'tokens'
   const currencyLabel = getCurrencyLabel()
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [addedPluginIds, setAddedPluginIds] = useState<string[]>([])
+  const { data: pluginCatalog } = usePluginCatalog()
+  const { data: systemOptions } = useSystemOptions()
+  const policies = parsePolicies(
+    getOptionValue(systemOptions?.data, {
+      [ACCESS_POLICIES_OPTION_KEY]: '',
+    })[ACCESS_POLICIES_OPTION_KEY]
+  )
   const [groupOptions, setGroupOptions] = useState<string[]>([])
   const [creatingPancakeProduct, setCreatingPancakeProduct] = useState(false)
   const [pancakeProducts, setPancakeProducts] = useState<
@@ -595,8 +615,17 @@ export function SubscriptionsMutateDrawer({
                     SUBSCRIPTION_FEATURE_ITEMS.map((item) => item.key)
                   )
                   const unknownKeys = selected.filter(
-                    (key) => !knownKeys.has(key)
+                    (key) => !knownKeys.has(key) && !isPluginFeatureKey(key)
                   )
+                  const pluginItems = mergePluginItems(pluginCatalog ?? [], [
+                    ...selected
+                      .filter(isPluginFeatureKey)
+                      .map((key) => key.slice(PLUGIN_FEATURE_PREFIX.length)),
+                    ...Object.keys(policies)
+                      .filter(isPluginFeatureKey)
+                      .map((key) => key.slice(PLUGIN_FEATURE_PREFIX.length)),
+                    ...addedPluginIds,
+                  ])
                   const toggleFeature = (key: string, checked: boolean) => {
                     const next = checked
                       ? [...selected, key]
@@ -624,6 +653,48 @@ export function SubscriptionsMutateDrawer({
                             </span>
                           </label>
                         ))}
+                      </div>
+                      <div className='flex flex-col gap-2 border-t pt-3'>
+                        <span className='text-sm font-medium'>
+                          {t('Plugins')}
+                        </span>
+                        {pluginItems.map((plugin) => {
+                          const featureKey = PLUGIN_FEATURE_PREFIX + plugin.id
+                          return (
+                            <label
+                              key={plugin.id}
+                              className='flex items-center gap-2 text-sm'
+                            >
+                              <Checkbox
+                                checked={selected.includes(featureKey)}
+                                onCheckedChange={(checked) =>
+                                  toggleFeature(featureKey, checked === true)
+                                }
+                              />
+                              <span>{plugin.name}</span>
+                              <span className='text-muted-foreground text-xs'>
+                                {featureKey}
+                              </span>
+                              <span className='text-muted-foreground text-xs'>
+                                {policies[featureKey] === 'subscription'
+                                  ? t('Subscription required')
+                                  : t('Free plugin')}
+                              </span>
+                            </label>
+                          )
+                        })}
+                        <PluginIdInput
+                          onAdd={(id) => {
+                            setAddedPluginIds((prev) =>
+                              prev.includes(id) ? prev : [...prev, id]
+                            )
+                            if (
+                              !selected.includes(PLUGIN_FEATURE_PREFIX + id)
+                            ) {
+                              toggleFeature(PLUGIN_FEATURE_PREFIX + id, true)
+                            }
+                          }}
+                        />
                       </div>
                       <FormDescription>
                         {t(

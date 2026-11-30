@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
@@ -165,6 +166,140 @@ func TestGetEntitlementsSelfHonorsFreeAccessPolicy(t *testing.T) {
 	features := fetchEntitlementFeatures(t, user.Id)
 	require.True(t, features[model.SubscriptionFeatureRoundtable])
 	require.False(t, features[model.SubscriptionFeatureWechatBridge])
+}
+
+func subscribeUserToFeatureKeysForTest(t *testing.T, user *model.User, plan *model.SubscriptionPlan, endTime int64) {
+	t.Helper()
+	require.NoError(t, model.DB.Create(plan).Error)
+	require.NoError(t, model.DB.Create(&model.UserSubscription{
+		UserId:    user.Id,
+		PlanId:    plan.Id,
+		StartTime: common.GetTimestamp() - 60,
+		EndTime:   endTime,
+		Status:    "active",
+		Source:    "test",
+	}).Error)
+}
+
+func TestGetEntitlementsSelfPluginPolicies(t *testing.T) {
+	setupSubscriptionEntitlementControllerTestDB(t)
+	user := &model.User{Username: "plugin_user", Email: "plugin@example.com", Group: "default", Status: common.UserStatusEnabled}
+	require.NoError(t, model.DB.Create(user).Error)
+	setSubscriptionFeaturePoliciesForTest(t, map[string]string{
+		"plugin:restricted": operation_setting.SubscriptionFeaturePolicySubscription,
+		"plugin:owned":      operation_setting.SubscriptionFeaturePolicySubscription,
+		"plugin:free-one":   operation_setting.SubscriptionFeaturePolicyFree,
+	})
+
+	features := fetchEntitlementFeatures(t, user.Id)
+	require.False(t, features["plugin:restricted"])
+	require.False(t, features["plugin:owned"])
+	require.NotContains(t, features, "plugin:free-one")
+	require.NotContains(t, features, "plugin:unconfigured")
+	for _, featureKey := range model.SubscriptionFeatureKeys {
+		require.Contains(t, features, featureKey)
+	}
+
+	subscribeUserToFeatureKeysForTest(t, user, &model.SubscriptionPlan{
+		Title: "pro", Currency: "USD", DurationUnit: model.SubscriptionDurationMonth, DurationValue: 1, Enabled: true,
+		FeatureKeys: "plugin:owned,plugin:unlisted.x-y",
+	}, common.GetTimestamp()+3600)
+
+	features = fetchEntitlementFeatures(t, user.Id)
+	require.True(t, features["plugin:owned"])
+	require.False(t, features["plugin:restricted"])
+	require.True(t, features["plugin:unlisted.x-y"], "plan key outside the policy still appears")
+	require.NotContains(t, features, "plugin:free-one")
+}
+
+// An expired subscription no longer vouches for a restricted plugin; the
+// desktop client turns that false into "needs activation".
+func TestGetEntitlementsSelfExpiredSubscriptionRestrictsPlugin(t *testing.T) {
+	setupSubscriptionEntitlementControllerTestDB(t)
+	user := &model.User{Username: "expired_user", Email: "expired@example.com", Group: "default", Status: common.UserStatusEnabled}
+	require.NoError(t, model.DB.Create(user).Error)
+	setSubscriptionFeaturePoliciesForTest(t, map[string]string{
+		"plugin:lawyer-wk": operation_setting.SubscriptionFeaturePolicySubscription,
+	})
+	subscribeUserToFeatureKeysForTest(t, user, &model.SubscriptionPlan{
+		Title: "old", Currency: "USD", DurationUnit: model.SubscriptionDurationMonth, DurationValue: 1, Enabled: true,
+		FeatureKeys: "plugin:lawyer-wk",
+	}, common.GetTimestamp()-1)
+
+	features := fetchEntitlementFeatures(t, user.Id)
+	assert.False(t, features["plugin:lawyer-wk"])
+	assert.Contains(t, features, "plugin:lawyer-wk", "restricted plugin must be present so the client can deny it")
+}
+
+// The contract sample uses 1795000000, which is already in the past; only the
+// expiry differs, so a far-future timestamp keeps the subscription active.
+const contractSampleExpiresAt int64 = 4102444800
+
+func TestGetEntitlementsSelfMatchesContractSample(t *testing.T) {
+	setupSubscriptionEntitlementControllerTestDB(t)
+	user := &model.User{Username: "contract_user", Email: "contract@example.com", Group: "default", Status: common.UserStatusEnabled}
+	require.NoError(t, model.DB.Create(user).Error)
+	setSubscriptionFeaturePoliciesForTest(t, map[string]string{
+		model.SubscriptionFeatureRoundtable: operation_setting.SubscriptionFeaturePolicyFree,
+		"plugin:lawyer-wk":                  operation_setting.SubscriptionFeaturePolicySubscription,
+		"plugin:lawyer-alpha":               operation_setting.SubscriptionFeaturePolicySubscription,
+	})
+	subscribeUserToFeatureKeysForTest(t, user, &model.SubscriptionPlan{
+		Id: 3, Title: "专业版", Currency: "USD", DurationUnit: model.SubscriptionDurationMonth, DurationValue: 1, Enabled: true,
+		FeatureKeys: "plugin:lawyer-alpha",
+	}, contractSampleExpiresAt)
+
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Set("id", user.Id)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/entitlements/self", nil)
+	GetEntitlementsSelf(ctx)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.JSONEq(t, `{
+	  "success": true,
+	  "message": "",
+	  "data": {
+	    "features": {
+	      "wechat_bridge": false,
+	      "wechat_article": false,
+	      "roundtable": true,
+	      "plugin:lawyer-wk": false,
+	      "plugin:lawyer-alpha": true
+	    },
+	    "entitlements": {
+	      "plugin:lawyer-alpha": {
+	        "feature_key": "plugin:lawyer-alpha",
+	        "active": true,
+	        "expires_at": `+strconv.FormatInt(contractSampleExpiresAt, 10)+`,
+	        "plan_id": 3,
+	        "plan_title": "专业版"
+	      }
+	    }
+	  }
+	}`, recorder.Body.String())
+}
+
+func TestUpdateOptionRejectsInvalidAccessPolicies(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, body := range []string{
+		`{"key":"subscription_feature_setting.access_policies","value":"{\"plugin:Bad\":\"free\"}"}`,
+		`{"key":"subscription_feature_setting.access_policies","value":"{\"roundtable\":\"paid\"}"}`,
+		`{"key":"subscription_feature_setting.access_policies","value":"{\"nope\":\"free\"}"}`,
+	} {
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		ctx.Request = httptest.NewRequest(http.MethodPut, "/api/option/", bytes.NewBufferString(body))
+		ctx.Request.Header.Set("Content-Type", "application/json")
+
+		UpdateOption(ctx)
+
+		var response struct {
+			Success bool `json:"success"`
+		}
+		require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+		require.False(t, response.Success, body)
+	}
 }
 
 func TestRequestWechatBridgeManualSubscriptionCreatesPendingOrder(t *testing.T) {

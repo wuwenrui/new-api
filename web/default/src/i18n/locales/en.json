@@ -5785,6 +5785,11 @@
     "It disappears from this list and the next release stops packing it. Users who already installed it keep it until they uninstall.": "It disappears from this list and the next release stops packing it. Users who already installed it keep it until they uninstall.",
     "Download first-party list": "Download first-party list",
     "Download community list": "Download community list",
-    "The release machine packs from approved.json and resolves community-approved.json into the same signed catalog.": "The release machine packs from approved.json and resolves community-approved.json into the same signed catalog."
+    "The release machine packs from approved.json and resolves community-approved.json into the same signed catalog.": "The release machine packs from approved.json and resolves community-approved.json into the same signed catalog.",
+    "Plugins": "Plugins",
+    "Plugins are free unless set to subscription required. Subscription-required plugins must also be ticked in a plan.": "Plugins are free unless set to subscription required. Subscription-required plugins must also be ticked in a plan.",
+    "Add plugin by id, e.g. lawyer-wk": "Add plugin by id, e.g. lawyer-wk",
+    "Plugin id must be lowercase letters, digits and hyphens, dot-separated, 2-64 characters": "Plugin id must be lowercase letters, digits and hyphens, dot-separated, 2-64 characters",
+    "Free plugin": "Free plugin"
   }
 }

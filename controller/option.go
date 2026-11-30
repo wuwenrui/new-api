@@ -812,6 +812,15 @@ func UpdateOption(c *gin.Context) {
 			})
 			return
 		}
+	case "subscription_feature_setting.access_policies":
+		err = operation_setting.ValidateSubscriptionFeatureAccessPolicies(option.Value.(string))
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{
+				"success": false,
+				"message": err.Error(),
+			})
+			return
+		}
 	case "console_setting.api_info":
 		err = console_setting.ValidateConsoleSettings(option.Value.(string), "ApiInfo")
 		if err != nil {
